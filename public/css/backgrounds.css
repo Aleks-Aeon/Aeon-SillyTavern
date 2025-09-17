@@ -1,13 +1,14 @@
 /* Main Page Backgrounds */
-#bg1,
-#bg_custom {
+#bg1 {
     background-repeat: no-repeat;
     background-attachment: fixed;
     background-size: cover;
+    background-position: center;
     position: absolute;
     width: 100%;
     height: 100%;
     transition: background-image var(--animation-duration-3x) ease-in-out;
+    z-index: -1;
 }
 
 /* Fitting options */
@@ -15,53 +16,23 @@
     max-width: 6em;
 }
 
-/* Fill/Cover - scales to fill width while maintaining aspect ratio */
-#bg1.cover,
-#bg_custom.cover {
-    background-size: cover;
-    background-position: center;
-}
-
 /* Fit/Contain - shows entire image maintaining aspect ratio */
-#bg1.contain,
-#bg_custom.contain {
+#bg1.contain {
     background-size: contain;
-    background-position: center;
     background-repeat: no-repeat;
 }
 
 /* Stretch - stretches to fill entire space */
-#bg1.stretch,
-#bg_custom.stretch {
+#bg1.stretch {
     background-size: 100% 100%;
 }
 
 /* Center - centers without scaling */
-#bg1.center,
-#bg_custom.center {
+#bg1.center {
     background-size: auto;
-    background-position: center;
     background-repeat: no-repeat;
 }
 
-body.reduced-motion #bg1,
-body.reduced-motion #bg_custom {
-    transition: none;
-}
-
-#bg1 {
-    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
-    z-index: -3;
-}
-
-#bg_custom {
-    background-image: none;
-    z-index: -2;
-}
-
-.bg_example.flex-container.locked:not(:focus-visible) {
-    outline-color: var(--golden);
-}
 
 /* This is the main flex container for the entire drawer */
 #Backgrounds.drawer-content.openDrawer.bg-drawer-layout {
@@ -143,13 +114,41 @@ body.reduced-motion #bg_custom {
     border: 0px solid transparent;
     outline: 2px solid var(--SmartThemeBorderColor);
     outline-offset: -1px;
-
     height: auto;
     aspect-ratio: 16 / 9;
 }
 
+.bg_example.locked-background {
+    outline: 2px solid var(--golden);
+    outline-offset: 0;
+}
+
 .bg_example:focus-visible {
     outline-offset: inherit;
+    outline-color: var(--interactable-outline-color);
+}
+
+.bg_example:focus-visible {
+    outline-offset: inherit;
+}
+
+.bg_example.selected-background {
+    outline: 2px solid white;
+    outline-offset: 0;
+}
+
+.bg_example.selected-background::before {
+    content: '\f00c';
+    font-family: 'Font Awesome 6 Free';
+    font-weight: 900;
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    z-index: 4;
+    color: var(--white100);
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
+    font-size: calc(var(--mainFontSize) * 0.9);
+    pointer-events: none;
 }
 
 .bg_example .jg-menu {
@@ -197,18 +196,6 @@ body.reduced-motion #bg_custom {
     background-color: rgba(255, 255, 255, 0.2);
 }
 
-.bg_example .jg-unlock {
-    display: none;
-}
-
-.bg_example.locked .jg-lock {
-    display: none;
-}
-
-.bg_example.locked .jg-unlock {
-    display: flex;
-}
-
 .thumbnail-clipper {
     position: absolute;
     top: -2px;
@@ -247,7 +234,23 @@ body.reduced-motion #bg_custom {
     border-radius: 0 0 8px 8px;
 }
 
+/* Lock Icon */
 .bg_example:hover .BGSampleTitle,
 .bg_example:focus-within .BGSampleTitle {
     opacity: 1;
+}
+
+.bg_example.locked-background::after {
+    content: '\f023';
+    font-family: 'Font Awesome 6 Free';
+    font-weight: 900;
+
+    position: absolute;
+    bottom: 5px;
+    right: 5px;
+    z-index: 4;
+    color: var(--white100);
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+    font-size: calc(var(--mainFontSize) * 0.8);
+    pointer-events: none;
 }

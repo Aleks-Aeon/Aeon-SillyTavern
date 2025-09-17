@@ -123,6 +123,7 @@ export function loadBackgroundSettings(settings) {
     setFittingClass(backgroundSettings.fitting);
     $('#background_fitting').val(backgroundSettings.fitting);
     $('#background_thumbnails_animation').prop('checked', background_settings.animation);
+    updateBackgroundHighlight();
 }
 
 /**
@@ -131,7 +132,7 @@ export function loadBackgroundSettings(settings) {
  */
 async function forceSetBackground(backgroundInfo) {
     saveBackgroundMetadata(backgroundInfo.url);
-    setCustomBackground();
+    $('#bg1').css('background-image', backgroundInfo.url);
 
     const list = chat_metadata[LIST_METADATA_KEY] || [];
     const bg = backgroundInfo.path;
@@ -144,15 +145,14 @@ async function forceSetBackground(backgroundInfo) {
 }
 
 async function onChatChanged() {
-    if (hasCustomBackground()) {
-        setCustomBackground();
-    }
-    else {
-        unsetCustomBackground();
-    }
+    const lockedUrl = chat_metadata[BG_METADATA_KEY];
+
+    $('#bg1').css('background-image', lockedUrl || background_settings.url);
 
     renderChatBackgrounds();
     highlightLockedBackground();
+    updateLockButtonState();
+    updateBackgroundHighlight();
 }
 
 function getBackgroundPath(fileUrl) {
@@ -160,59 +160,64 @@ function getBackgroundPath(fileUrl) {
 }
 
 function highlightLockedBackground() {
-    $('.bg_example').removeClass('locked');
+    $('.bg_example.locked-background').removeClass('locked-background');
 
-    const lockedBackground = chat_metadata[BG_METADATA_KEY];
+    const lockedBackgroundUrl = chat_metadata[BG_METADATA_KEY];
 
-    if (!lockedBackground) {
+    if (lockedBackgroundUrl) {
+        const match = lockedBackgroundUrl.match(/backgrounds\/(.+)"\)$/);
+        if (match && match[1]) {
+            const lockedFilename = decodeURIComponent(match[1]);
+            const $lockedThumb = $(`.bg_example[bgfile="${lockedFilename}"]`);
+
+            if ($lockedThumb.length) {
+                $lockedThumb.addClass('locked-background');
+            }
+        }
+    }
+}
+
+/**
+ * Locks the background for the current chat
+ * @param {Event} e Click event
+ * @returns {string} Empty string
+ */
+function onLockBackgroundClick() {
+    if (!getCurrentChatId()) {
+        toastr.warning(t`Select a chat to lock the background for it`);
         return;
     }
 
-    $('.bg_example').each(function () {
-        const url = $(this).data('url');
-        if (url === lockedBackground) {
-            $(this).addClass('locked');
-        }
-    });
-}
+    // Take the global background's URL and save it to the chat's metadata.
+    const urlToLock = background_settings.url;
+    saveBackgroundMetadata(urlToLock);
 
-/**
- * Locks the background for the current chat
- * @param {Event} e Click event
- * @returns {string} Empty string
- */
-function onLockBackgroundClick(e) {
-    e?.stopPropagation();
-
-    const chatName = getCurrentChatId();
-
-    if (!chatName) {
-        toastr.warning('Select a chat to lock the background for it');
-        return '';
-    }
-
-    const relativeBgImage = getUrlParameter(this) ?? background_settings.url;
-
-    saveBackgroundMetadata(relativeBgImage);
-    setCustomBackground();
+    // Update UI states to reflect the new lock.
     highlightLockedBackground();
-    return '';
+    updateLockButtonState();
+    toastr.success(t`Background locked for this chat.`);
 }
 
 /**
- * Locks the background for the current chat
+ * Unlocks the background for the current chat
  * @param {Event} e Click event
  * @returns {string} Empty string
  */
-function onUnlockBackgroundClick(e) {
-    e?.stopPropagation();
+function onUnlockBackgroundClick() {
+    // Delete the lock from the chat's metadata.
     removeBackgroundMetadata();
-    unsetCustomBackground();
+
+    // Revert the view to the current global background.
+    $('#bg1').css('background-image', background_settings.url);
+
+    // Update UI states to reflect the removal of the lock.
     highlightLockedBackground();
-    return '';
+    updateLockButtonState();
+    updateBackgroundHighlight();
+    toastr.success(t`Background unlocked for this chat.`);
 }
 
-function hasCustomBackground() {
+function isChatBackgroundLocked() {
     return chat_metadata[BG_METADATA_KEY];
 }
 
@@ -226,54 +231,15 @@ function removeBackgroundMetadata() {
     saveMetadataDebounced();
 }
 
-function setCustomBackground() {
-    const file = chat_metadata[BG_METADATA_KEY];
-
-    // bg already set
-    if (document.getElementById('bg_custom').style.backgroundImage == file) {
-        return;
-    }
-
-    $('#bg_custom').css('background-image', file);
-}
-
-function unsetCustomBackground() {
-    $('#bg_custom').css('background-image', 'none');
-}
-
 function onSelectBackgroundClick() {
-    const isCustom = $(this).attr('custom') === 'true';
-    const relativeBgImage = getUrlParameter(this);
-
-    // if clicked on upload button
-    if (!relativeBgImage) {
-        return;
-    }
-
-    // Automatically lock the background if it's custom or other background is locked
-    if (hasCustomBackground() || isCustom) {
-        saveBackgroundMetadata(relativeBgImage);
-        setCustomBackground();
-        highlightLockedBackground();
-    }
-    highlightLockedBackground();
-
-    const customBg = window.getComputedStyle(document.getElementById('bg_custom')).backgroundImage;
-
-    // Custom background is set. Do not override the layer below
-    if (customBg !== 'none') {
-        return;
-    }
-
     const bgFile = $(this).attr('bgfile');
-    const backgroundUrl = getBackgroundPath(bgFile);
+    const backgroundCssUrl = getUrlParameter(this);
 
-    // Fetching to browser memory to reduce flicker
-    fetch(backgroundUrl).then(() => {
-        setBackground(bgFile, relativeBgImage);
-    }).catch(() => {
-        console.log('Background could not be set: ' + backgroundUrl);
-    });
+    // Set the view and update the global background setting.
+    setBackground(bgFile, backgroundCssUrl);
+
+    // Update UI highlights to reflect the changes.
+    updateBackgroundHighlight();
 }
 
 async function onCopyToSystemBackgroundClick(e) {
@@ -448,7 +414,6 @@ async function onDeleteBackgroundClick(e) {
 
         if (url === chat_metadata[BG_METADATA_KEY]) {
             removeBackgroundMetadata();
-            unsetCustomBackground();
             highlightLockedBackground();
         }
 
@@ -544,7 +509,9 @@ export async function getBackgrounds() {
     if (response.ok) {
         const { images, config } = await response.json();
         Object.assign(THUMBNAIL_CONFIG, config);
+
         renderSystemBackgrounds(images);
+        updateBackgroundHighlight();
     }
 }
 
@@ -620,7 +587,10 @@ async function resolveImageUrl(bg, isCustom) {
 }
 
 async function setBackground(bg, url) {
-    $('#bg1').css('background-image', url);
+    // Only change the visual background if one is not locked for the current chat.
+    if (!isChatBackgroundLocked()) {
+        $('#bg1').css('background-image', url);
+    }
     background_settings.name = bg;
     background_settings.url = url;
     saveSettingsDebounced();
@@ -744,15 +714,51 @@ function highlightNewBackground(bg) {
 }
 
 /**
+ * Updates the top bar lock/unlock button's appearance and text
+ */
+function updateLockButtonState() {
+    const lockButton = $('#bg_lock_button');
+    const icon = lockButton.find('i');
+    const text = lockButton.find('span');
+    const isLocked = isChatBackgroundLocked();
+
+    if (isLocked) {
+        icon.removeClass('fa-lock').addClass('fa-unlock');
+        text.text(t`Unlock`).attr('data-i18n', 'Unlock');
+        lockButton.attr('title', t`Unlock background for this chat`)
+            .attr('data-i18n', '[title]Unlock background for this chat');
+    } else {
+        icon.removeClass('fa-unlock').addClass('fa-lock');
+        text.text(t`Lock`).attr('data-i18n', 'Lock');
+        lockButton.attr('title', t`Lock selected background for this chat`)
+            .attr('data-i18n', '[title]Lock selected background for this chat');
+    }
+}
+
+/**
  * Sets the fitting class for the background element
  * @param {string} fitting Fitting type
  */
 function setFittingClass(fitting) {
-    const backgrounds = $('#bg1, #bg_custom');
+    const backgrounds = $('#bg1');
     for (const option of ['cover', 'contain', 'stretch', 'center']) {
         backgrounds.toggleClass(option, option === fitting);
     }
     background_settings.fitting = fitting;
+}
+
+function updateBackgroundHighlight() {
+    $('.bg_example.selected-background').removeClass('selected-background');
+
+    // The "selected" highlight should always reflect the global background setting.
+    const activeUrl = background_settings.url;
+
+    if (activeUrl) {
+        // Find the thumbnail whose data-url attribute matches the active URL
+        $('.bg_example').filter(function() {
+            return $(this).data('url') === activeUrl;
+        }).addClass('selected-background');
+    }
 }
 
 function onBackgroundFilterInput() {
@@ -793,12 +799,6 @@ export function initBackgrounds() {
             const action = $(this).data('action');
 
             switch (action) {
-                case 'lock':
-                    onLockBackgroundClick.call(this, e.originalEvent);
-                    break;
-                case 'unlock':
-                    onUnlockBackgroundClick.call(this, e.originalEvent);
-                    break;
                 case 'edit':
                     onRenameBackgroundClick.call(this, e.originalEvent);
                     break;
@@ -811,6 +811,13 @@ export function initBackgrounds() {
             }
         });
 
+    $('#bg_lock_button').on('click', function () {
+        if (isChatBackgroundLocked()) {
+            onUnlockBackgroundClick();
+        } else {
+            onLockBackgroundClick();
+        }
+    });
     $('#bg_thumb_zoom_in').on('click', () => {
         applyThumbnailColumns(background_settings.thumbnailColumns - 1);
     });
@@ -822,13 +829,13 @@ export function initBackgrounds() {
     $('#bg-filter').on('input', () => debouncedOnBackgroundFilterInput());
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'lockbg',
-        callback: () => onLockBackgroundClick(new CustomEvent('click')),
+        callback: onLockBackgroundClick,
         aliases: ['bglock'],
         helpString: 'Locks a background for the currently selected chat',
     }));
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'unlockbg',
-        callback: () => onUnlockBackgroundClick(new CustomEvent('click')),
+        callback: onUnlockBackgroundClick,
         aliases: ['bgunlock'],
         helpString: 'Unlocks a background for the currently selected chat',
     }));
